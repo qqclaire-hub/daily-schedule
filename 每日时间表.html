@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>每日时间表</title>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  @page { size: A4; margin: 15mm; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif;
+    background: #f0f2f5;
+    display: flex; justify-content: center; padding: 30px 10px;
+    min-height: 100vh;
+  }
+  .container {
+    width: 100%; max-width: 800px;
+    background: #fff; border-radius: 12px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+    overflow: hidden;
+  }
+  .header {
+    background: linear-gradient(135deg, #4a90d9, #357abd);
+    color: #fff; text-align: center;
+    padding: 22px 20px 16px;
+  }
+  .header h1 { font-size: 20px; font-weight: 600; letter-spacing: 2px; }
+  .date-nav {
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px; margin-top: 12px;
+  }
+  .date-nav button {
+    background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3);
+    color: #fff; border-radius: 6px; padding: 5px 14px;
+    font-size: 14px; cursor: pointer; font-family: inherit;
+    transition: background 0.2s;
+  }
+  .date-nav button:hover { background: rgba(255,255,255,0.35); }
+  .date-nav input[type="date"] {
+    background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.4);
+    color: #fff; border-radius: 6px; padding: 5px 12px;
+    font-size: 15px; font-family: inherit; text-align: center;
+    outline: none; cursor: pointer;
+  }
+  .date-nav input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1); cursor: pointer;
+  }
+  .toolbar {
+    display: flex; justify-content: center; gap: 12px;
+    padding: 10px 20px; background: #f7f9fc;
+    border-bottom: 1px solid #eef2f7; flex-wrap: wrap;
+  }
+  .toolbar button {
+    background: #fff; border: 1px solid #d0dce8;
+    color: #357abd; border-radius: 6px; padding: 6px 16px;
+    font-size: 13px; cursor: pointer; font-family: inherit;
+    transition: all 0.2s; display: flex; align-items: center; gap: 4px;
+  }
+  .toolbar button:hover { background: #eaf0f9; border-color: #4a90d9; }
+  .toolbar button.danger { color: #d9534f; border-color: #f0cdcd; }
+  .toolbar button.danger:hover { background: #fdf0f0; border-color: #d9534f; }
+  .toolbar .save-hint {
+    font-size: 12px; color: #67c23a; display: flex; align-items: center;
+    opacity: 0; transition: opacity 0.3s;
+  }
+  .toolbar .save-hint.show { opacity: 1; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    background: #eaf0f9; color: #357abd;
+    padding: 10px 16px; font-size: 13px; font-weight: 600;
+    border-bottom: 2px solid #d0dce8;
+  }
+  thead th:first-child { width: 90px; }
+  thead th:nth-child(2) { width: 55px; }
+  thead th:nth-child(3) { width: 24px; }
+  tbody td {
+    padding: 0 12px; border-bottom: 1px solid #eef2f7;
+    font-size: 14px; vertical-align: middle;
+  }
+  tbody tr { transition: background 0.15s; }
+  tbody tr:hover { background: #f7fafd; }
+  tbody tr.has-content td.time { color: #2e7d32; }
+  tbody tr.has-content td.schedule input { font-weight: 500; }
+  td.time {
+    font-weight: 600; color: #357abd; text-align: center;
+    font-variant-numeric: tabular-nums; padding: 10px 8px;
+    white-space: nowrap; transition: color 0.2s;
+  }
+  td.period {
+    text-align: center; font-size: 12px; color: #999;
+    padding: 10px 4px;
+  }
+  td.check { text-align: center; padding: 6px 4px; }
+  td.check input[type="checkbox"] {
+    width: 16px; height: 16px; cursor: pointer;
+    accent-color: #67c23a;
+  }
+  td.schedule { padding: 5px 10px; }
+  td.schedule input {
+    width: 100%; border: none; border-bottom: 1px dashed #d0dce8;
+    padding: 6px 4px; font-size: 14px; font-family: inherit;
+    outline: none; background: transparent; color: #333;
+  }
+  td.schedule input:focus {
+    border-bottom-color: #4a90d9; border-bottom-style: solid;
+  }
+  td.schedule input.done {
+    text-decoration: line-through; color: #aaa;
+  }
+  .period-dawn     { background: #f3f0fa; }
+  .period-morning  { background: #fef9e7; }
+  .period-afternoon{ background: #fef5f0; }
+  .period-evening  { background: #eef5fb; }
+  .period-night    { background: #f0f0f5; }
+  .stats-bar {
+    display: flex; justify-content: center; gap: 20px;
+    padding: 10px 16px; background: #f7f9fc;
+    font-size: 12px; color: #888; border-top: 1px solid #eef2f7;
+  }
+  .stats-bar span { display: flex; align-items: center; gap: 4px; }
+  .stats-bar .num { font-weight: 600; color: #357abd; }
+  .footer {
+    text-align: center; padding: 10px; font-size: 11px; color: #bbb;
+  }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .container { box-shadow: none; max-width: 100%; }
+    .toolbar, .stats-bar { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>📋 每 日 时 间 表</h1>
+    <div class="date-nav">
+      <button onclick="changeDate(-1)">◀ 前一天</button>
+      <input type="date" id="datePicker" onchange="loadDate(this.value)">
+      <button onclick="changeDate(1)">后一天 ▶</button>
+      <button onclick="goToday()" style="background:rgba(255,255,255,0.35);font-weight:600">今天</button>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button onclick="saveData()">💾 保存</button>
+    <span class="save-hint" id="saveHint">✓ 已自动保存</span>
+    <button onclick="clearDay()">🗑 清空当日</button>
+    <button onclick="exportDay()">📤 导出文本</button>
+    <button onclick="saveAsImage()">📸 保存图片</button>
+    <button onclick="window.print()">🖨 打印</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr><th>时间</th><th>时段</th><th>✓</th><th>日程安排</th></tr>
+    </thead>
+    <tbody id="schedule-body"></tbody>
+  </table>
+
+  <div class="stats-bar" id="statsBar">
+    <span>已安排 <b class="num" id="statFilled">0</b> 项</span>
+    <span>已完成 <b class="num" id="statDone">0</b> 项</span>
+    <span>待完成 <b class="num" id="statTodo">0</b> 项</span>
+  </div>
+
+  <div class="footer">数据保存在浏览器本地 · 切换日期自动加载 · 切勿清除浏览器数据</div>
+</div>
+
+<script>
+const STORAGE_PREFIX = 'schedule_';
+const periods = [
+  { label: '凌晨', cls: 'period-dawn',      range: [0, 4] },
+  { label: '上午', cls: 'period-morning',    range: [5, 11] },
+  { label: '下午', cls: 'period-afternoon',  range: [12, 17] },
+  { label: '晚间', cls: 'period-evening',    range: [18, 21] },
+  { label: '深夜', cls: 'period-night',      range: [22, 23] },
+];
+
+const tbody = document.getElementById('schedule-body');
+const datePicker = document.getElementById('datePicker');
+let currentDate = '';
+let saveTimer = null;
+
+// 初始化表格
+for (let h = 0; h < 24; h++) {
+  const period = periods.find(p => h >= p.range[0] && h <= p.range[1]);
+  const timeStr = String(h).padStart(2, '0') + ':00';
+  const tr = document.createElement('tr');
+  tr.id = 'row_' + h;
+  tr.className = period.cls;
+  tr.innerHTML = `
+    <td class="time">${timeStr}</td>
+    <td class="period">${period.label}</td>
+    <td class="check"><input type="checkbox" data-hour="${h}" onchange="onCheckChange(this)"></td>
+    <td class="schedule"><input type="text" data-hour="${h}" placeholder="点击填写日程…" oninput="onInputChange(this)"></td>
+  `;
+  tbody.appendChild(tr);
+}
+
+// 日期工具
+function formatDate(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function goToday() {
+  loadDate(formatDate(new Date()));
+}
+
+function changeDate(delta) {
+  const d = new Date(currentDate);
+  d.setDate(d.getDate() + delta);
+  loadDate(formatDate(d));
+}
+
+// 数据读写
+function getKey(date) { return STORAGE_PREFIX + date; }
+
+function loadData(date) {
+  const raw = localStorage.getItem(getKey(date));
+  if (raw) return JSON.parse(raw);
+  // 返回24个空项
+  const empty = {};
+  for (let h = 0; h < 24; h++) empty[h] = { text: '', done: false };
+  return empty;
+}
+
+function saveData() {
+  const data = {};
+  for (let h = 0; h < 24; h++) {
+    const inp = document.querySelector(`input[data-hour="${h}"]`);
+    const chk = document.querySelector(`input[type="checkbox"][data-hour="${h}"]`);
+    data[h] = { text: inp.value, done: chk.checked };
+  }
+  localStorage.setItem(getKey(currentDate), JSON.stringify(data));
+  showSaveHint();
+  updateStats();
+}
+
+function autoSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveData, 600);
+}
+
+function showSaveHint() {
+  const hint = document.getElementById('saveHint');
+  hint.classList.add('show');
+  setTimeout(() => hint.classList.remove('show'), 2000);
+}
+
+// 加载指定日期
+function loadDate(date) {
+  currentDate = date;
+  datePicker.value = date;
+  const data = loadData(date);
+  for (let h = 0; h < 24; h++) {
+    const inp = document.querySelector(`input[data-hour="${h}"]`);
+    const chk = document.querySelector(`input[type="checkbox"][data-hour="${h}"]`);
+    inp.value = data[h].text;
+    chk.checked = data[h].done;
+    inp.classList.toggle('done', data[h].done);
+    document.getElementById('row_' + h).classList.toggle('has-content', !!data[h].text);
+  }
+  updateStats();
+}
+
+// 事件处理
+function onInputChange(el) {
+  const h = el.dataset.hour;
+  document.getElementById('row_' + h).classList.toggle('has-content', !!el.value);
+  autoSave();
+}
+
+function onCheckChange(el) {
+  const h = el.dataset.hour;
+  const inp = document.querySelector(`input[data-hour="${h}"]`);
+  inp.classList.toggle('done', el.checked);
+  autoSave();
+}
+
+// 统计
+function updateStats() {
+  let filled = 0, done = 0;
+  for (let h = 0; h < 24; h++) {
+    const inp = document.querySelector(`input[data-hour="${h}"]`);
+    const chk = document.querySelector(`input[type="checkbox"][data-hour="${h}"]`);
+    if (inp.value.trim()) { filled++; if (chk.checked) done++; }
+  }
+  document.getElementById('statFilled').textContent = filled;
+  document.getElementById('statDone').textContent = done;
+  document.getElementById('statTodo').textContent = filled - done;
+}
+
+// 清空当日
+function clearDay() {
+  if (!confirm('确定清空当天所有日程？')) return;
+  localStorage.removeItem(getKey(currentDate));
+  loadDate(currentDate);
+}
+
+// 导出为文本
+function exportDay() {
+  const weekDays = ['日','一','二','三','四','五','六'];
+  const d = new Date(currentDate);
+  let txt = `📅 ${currentDate}（周${weekDays[d.getDay()]}）日程\n`;
+  txt += '─'.repeat(30) + '\n';
+  for (let h = 0; h < 24; h++) {
+    const inp = document.querySelector(`input[data-hour="${h}"]`);
+    const chk = document.querySelector(`input[type="checkbox"][data-hour="${h}"]`);
+    const timeStr = String(h).padStart(2, '0') + ':00';
+    const content = inp.value.trim() || '（空）';
+    const mark = chk.checked ? '✅' : '⬜';
+    txt += `${mark} ${timeStr}  ${content}\n`;
+  }
+  txt += '─'.repeat(30) + '\n';
+  txt += `已安排 ${document.getElementById('statFilled').textContent} 项 | 已完成 ${document.getElementById('statDone').textContent} 项\n`;
+
+  // 复制到剪贴板
+  navigator.clipboard.writeText(txt).then(() => {
+    alert('日程已复制到剪贴板！\n可粘贴到微信、备忘录等任意地方。');
+  }).catch(() => {
+    // fallback
+    const ta = document.createElement('textarea');
+    ta.value = txt; document.body.appendChild(ta);
+    ta.select(); document.execCommand('copy');
+    document.body.removeChild(ta);
+    alert('日程已复制到剪贴板！');
+  });
+}
+
+// 保存为图片
+async function saveAsImage() {
+  const container = document.querySelector('.container');
+  const toolbar = document.querySelector('.toolbar');
+  const statsBar = document.getElementById('statsBar');
+  const footer = document.querySelector('.footer');
+
+  // 1. 隐藏工具栏、统计栏、页脚
+  toolbar.style.display = 'none';
+  statsBar.style.display = 'none';
+  footer.style.display = 'none';
+
+  // 2. 把输入框内容转为静态文字（html2canvas 无法渲染 input 的文字）
+  const snapshot = []; // 保存原始 DOM 引用以便恢复
+  for (let h = 0; h < 24; h++) {
+    const row = document.getElementById('row_' + h);
+    const inp = row.querySelector('.schedule input');
+    const chk = row.querySelector('.check input');
+    const td = inp.parentElement;
+
+    // 保存原始 HTML
+    snapshot.push({ row, td, html: td.innerHTML });
+
+    // 替换为静态文字
+    const text = inp.value.trim() || '';
+    const doneClass = chk.checked ? ' style="text-decoration:line-through;color:#aaa"' : '';
+    const display = text
+      ? `<span${doneClass}>${escHtml(text)}</span>`
+      : '<span style="color:#ccc">—</span>';
+    td.innerHTML = display;
+
+    // 复选框替换为静态符号
+    const checkTd = row.querySelector('.check');
+    const wasChecked = chk.checked;
+    checkTd.innerHTML = wasChecked
+      ? '<span style="color:#67c23a;font-size:16px">✅</span>'
+      : '<span style="color:#ddd;font-size:14px">⬜</span>';
+  }
+
+  // 3. 截图
+  try {
+    const canvas = await html2canvas(container, {
+      backgroundColor: '#ffffff',
+      scale: 2, // 高清
+      useCORS: true,
+      logging: false,
+    });
+
+    // 4. 下载
+    const link = document.createElement('a');
+    link.download = `日程_${currentDate}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  } catch (err) {
+    alert('截图失败：' + err.message);
+  }
+
+  // 5. 恢复原始 DOM
+  for (const item of snapshot) {
+    item.td.innerHTML = item.html;
+    // 重新绑定事件
+    const inp = item.td.querySelector('input');
+    inp.addEventListener('input', function() { onInputChange(this); });
+  }
+  // 恢复复选框事件
+  for (let h = 0; h < 24; h++) {
+    const row = document.getElementById('row_' + h);
+    const chk = row.querySelector('.check input');
+    if (chk) chk.addEventListener('change', function() { onCheckChange(this); });
+  }
+
+  toolbar.style.display = '';
+  statsBar.style.display = '';
+  footer.style.display = '';
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// 键盘快捷键：左右箭头切换日期
+document.addEventListener('keydown', function(e) {
+  if (e.target.tagName === 'INPUT') return; // 输入框中不触发
+  if (e.key === 'ArrowLeft') changeDate(-1);
+  if (e.key === 'ArrowRight') changeDate(1);
+});
+
+// 启动
+goToday();
+</script>
+</body>
+</html>
